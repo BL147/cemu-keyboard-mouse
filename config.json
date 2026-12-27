@@ -1,0 +1,40 @@
+{
+  "host": "127.0.0.1",
+  "port": 26760,
+  "tick_rate_hz": 120,
+  "mouse": {
+    "toggle_lock_key": "f1",
+    "start_locked": false,
+    "sensitivity": 1.8,
+    "invert_y": false,
+    "deadzone_boost": 0.18,
+    "smoothing": 0.35,
+    "decay": 0.55,
+    "lock_center_x": 640,
+    "lock_center_y": 400
+  },
+  "left_stick": {
+    "up": "w",
+    "down": "s",
+    "left": "a",
+    "right": "d"
+  },
+  "buttons": {
+    "a": "e",
+    "b": "space",
+    "x": "q",
+    "y": "r",
+    "l": "f",
+    "r": "mouse_middle",
+    "zl": "mouse_right",
+    "zr": "mouse_left",
+    "l3": "c",
+    "r3": "v",
+    "plus": "enter",
+    "minus": "tab",
+    "dpad_up": "up",
+    "dpad_down": "down",
+    "dpad_left": "left",
+    "dpad_right": "right"
+  }
+}

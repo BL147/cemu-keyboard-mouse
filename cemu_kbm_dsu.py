@@ -56,6 +56,8 @@ def normalize_key(key: keyboard.Key | keyboard.KeyCode | str) -> str:
     if isinstance(key, keyboard.KeyCode):
         if key.char:
             return key.char.lower()
+        if key.vk in (56, 60, 16, 160, 161):
+            return "shift"
         return f"vk_{key.vk}"
     if isinstance(key, keyboard.Key):
         name = key.name.lower()
@@ -95,8 +97,9 @@ def build_dsu_packet(server_id: int, msg_type: int, body: bytes) -> bytes:
 class ControllerState:
     """Thread-safe virtual gamepad state fed by keyboard and mouse listeners."""
 
-    def __init__(self, config: dict) -> None:
+    def __init__(self, config: dict, debug: bool = False) -> None:
         self.cfg = config
+        self.debug = debug
         self.lock = threading.Lock()
         self.pressed_tokens: Set[str] = set()
 
@@ -121,6 +124,8 @@ class ControllerState:
 
     def on_key_press(self, key: keyboard.Key | keyboard.KeyCode) -> None:
         token = normalize_key(key)
+        if self.debug:
+            print(f"\n[DEBUG] Key: {token} (raw={key!r})")
         with self.lock:
             if token == self.toggle_key and token not in self.pressed_tokens:
                 self.mouse_locked = not self.mouse_locked
@@ -142,6 +147,8 @@ class ControllerState:
 
     def on_mouse_click(self, _x: int, _y: int, button: mouse.Button, pressed: bool) -> None:
         token = normalize_mouse_button(button)
+        if self.debug and pressed:
+            print(f"\n[DEBUG] Mouse button: {token} (raw={button})")
         with self.lock:
             if pressed:
                 self.pressed_tokens.add(token)
@@ -410,9 +417,10 @@ class DsuServer:
 
 
 def main() -> None:
+    debug = "--debug" in sys.argv
     cfg_path = Path(__file__).with_name("config.json")
     cfg = load_config(cfg_path)
-    state = ControllerState(cfg)
+    state = ControllerState(cfg, debug=debug)
 
     kb_listener = keyboard.Listener(
         on_press=state.on_key_press,

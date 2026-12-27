@@ -1,16 +1,29 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader};
+use std::net::UdpSocket;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use tauri::{RunEvent, State};
 
+#[derive(Clone, Serialize, Deserialize, Default)]
+struct TelemetryPayload {
+    lx: f64,
+    ly: f64,
+    rx: f64,
+    ry: f64,
+    btns: Vec<String>,
+    locked: bool,
+}
+
 struct BridgeRuntime {
     child: Option<Child>,
+    pid: Option<u32>,
     cemu_connected: bool,
     mouse_locked: bool,
+    telemetry: TelemetryPayload,
     logs: Vec<String>,
 }
 
@@ -18,8 +31,10 @@ impl Default for BridgeRuntime {
     fn default() -> Self {
         Self {
             child: None,
+            pid: None,
             cemu_connected: false,
             mouse_locked: false,
+            telemetry: TelemetryPayload::default(),
             logs: Vec::new(),
         }
     }
@@ -32,9 +47,32 @@ struct AppState {
 #[derive(Serialize)]
 struct StatusPayload {
     running: bool,
+    pid: Option<u32>,
     cemu_connected: bool,
     mouse_locked: bool,
+    telemetry: TelemetryPayload,
     logs: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct CemuDetectionPayload {
+    app_found: bool,
+    app_path: Option<String>,
+    profiles_dir: String,
+    profiles_dir_exists: bool,
+    botw_profile_exists: bool,
+    controller0_exists: bool,
+}
+
+#[derive(Serialize)]
+struct DiagnosticsPayload {
+    os: String,
+    arch: String,
+    python_version: String,
+    pynput_ok: bool,
+    quartz_ok: bool,
+    udp_port_free: bool,
+    project_dir: String,
 }
 
 fn find_project_dir() -> Result<PathBuf, String> {
@@ -82,6 +120,13 @@ fn cemu_profiles_path() -> Result<PathBuf, String> {
 
 fn push_log(runtime: &Arc<Mutex<BridgeRuntime>>, line: String) {
     if let Ok(mut rt) = runtime.lock() {
+        if let Some(json_str) = line.strip_prefix("[TELEM] ") {
+            if let Ok(telem) = serde_json::from_str::<TelemetryPayload>(json_str) {
+                rt.mouse_locked = telem.locked;
+                rt.telemetry = telem;
+            }
+            return;
+        }
         if line.contains("[DSU] Cemu connected") {
             rt.cemu_connected = true;
         }
@@ -91,11 +136,27 @@ fn push_log(runtime: &Arc<Mutex<BridgeRuntime>>, line: String) {
             rt.mouse_locked = false;
         }
         rt.logs.push(line);
-        if rt.logs.len() > 150 {
-            let drain_count = rt.logs.len() - 150;
+        if rt.logs.len() > 200 {
+            let drain_count = rt.logs.len() - 200;
             rt.logs.drain(0..drain_count);
         }
     }
+}
+
+fn stop_child_gracefully(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let pid = child.id().to_string();
+        let _ = Command::new("kill").args(["-TERM", &pid]).status();
+        for _ in 0..10 {
+            if let Ok(Some(_)) = child.try_wait() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn build_status(runtime: &Arc<Mutex<BridgeRuntime>>) -> StatusPayload {
@@ -105,8 +166,10 @@ fn build_status(runtime: &Arc<Mutex<BridgeRuntime>>) -> StatusPayload {
             Ok(None) => true,
             _ => {
                 rt.child = None;
+                rt.pid = None;
                 rt.cemu_connected = false;
                 rt.mouse_locked = false;
+                rt.telemetry = TelemetryPayload::default();
                 false
             }
         },
@@ -115,8 +178,10 @@ fn build_status(runtime: &Arc<Mutex<BridgeRuntime>>) -> StatusPayload {
 
     StatusPayload {
         running,
+        pid: rt.pid,
         cemu_connected: rt.cemu_connected,
         mouse_locked: rt.mouse_locked,
+        telemetry: rt.telemetry.clone(),
         logs: rt.logs.clone(),
     }
 }
@@ -136,6 +201,36 @@ fn save_config(config: Value) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn export_config() -> Result<String, String> {
+    let dir = find_project_dir()?;
+    fs::read_to_string(dir.join("config.json")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn import_config(json_str: String) -> Result<Value, String> {
+    let parsed: Value = serde_json::from_str(&json_str).map_err(|e| format!("Invalid JSON: {e}"))?;
+    if parsed.get("buttons").is_none() || parsed.get("mouse").is_none() {
+        return Err("Missing required 'buttons' or 'mouse' sections.".to_string());
+    }
+    let dir = find_project_dir()?;
+    let pretty = serde_json::to_string_pretty(&parsed).map_err(|e| e.to_string())?;
+    fs::write(dir.join("config.json"), format!("{pretty}\n")).map_err(|e| e.to_string())?;
+    Ok(parsed)
+}
+
+#[tauri::command]
+fn set_binding_mode(active: bool) -> Result<(), String> {
+    let dir = find_project_dir()?;
+    let flag = dir.join(".binding_mode");
+    if active {
+        fs::write(&flag, "1").map_err(|e| e.to_string())?;
+    } else if flag.exists() {
+        let _ = fs::remove_file(&flag);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn start_bridge(state: State<AppState>) -> Result<StatusPayload, String> {
     {
         let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
@@ -147,6 +242,7 @@ fn start_bridge(state: State<AppState>) -> Result<StatusPayload, String> {
         rt.logs.clear();
         rt.cemu_connected = false;
         rt.mouse_locked = false;
+        rt.telemetry = TelemetryPayload::default();
     }
 
     let dir = find_project_dir()?;
@@ -159,11 +255,14 @@ fn start_bridge(state: State<AppState>) -> Result<StatusPayload, String> {
     let mut child = Command::new(python_bin)
         .arg("-u")
         .arg(dir.join("cemu_kbm_dsu.py"))
+        .arg("--telemetry")
         .current_dir(&dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Failed to launch {python_bin}: {e}"))?;
+
+    let pid = child.id();
 
     if let Some(stdout) = child.stdout.take() {
         let rt_clone = Arc::clone(&state.runtime);
@@ -194,6 +293,7 @@ fn start_bridge(state: State<AppState>) -> Result<StatusPayload, String> {
     {
         let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
         rt.child = Some(child);
+        rt.pid = Some(pid);
     }
 
     Ok(build_status(&state.runtime))
@@ -204,11 +304,12 @@ fn stop_bridge(state: State<AppState>) -> Result<StatusPayload, String> {
     {
         let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
         if let Some(mut child) = rt.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+            stop_child_gracefully(&mut child);
         }
+        rt.pid = None;
         rt.cemu_connected = false;
         rt.mouse_locked = false;
+        rt.telemetry = TelemetryPayload::default();
         rt.logs.push("[Bridge] Stopped by user.".to_string());
     }
     Ok(build_status(&state.runtime))
@@ -223,6 +324,36 @@ fn get_status(state: State<AppState>) -> StatusPayload {
 fn get_cemu_profiles_dir() -> Result<String, String> {
     let path = cemu_profiles_path()?;
     Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn detect_cemu_install() -> Result<CemuDetectionPayload, String> {
+    let profiles_dir = cemu_profiles_path()?;
+    let mut app_path: Option<String> = None;
+
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let candidates = [
+            PathBuf::from("/Applications/Cemu.app"),
+            PathBuf::from(&home).join("Applications/Cemu.app"),
+        ];
+        for c in candidates {
+            if c.exists() {
+                app_path = Some(c.to_string_lossy().to_string());
+                break;
+            }
+        }
+    }
+
+    Ok(CemuDetectionPayload {
+        app_found: app_path.is_some(),
+        app_path,
+        profiles_dir: profiles_dir.to_string_lossy().to_string(),
+        profiles_dir_exists: profiles_dir.exists(),
+        botw_profile_exists: profiles_dir.join("BotW_KBM.xml").exists(),
+        controller0_exists: profiles_dir.join("controller0.xml").exists(),
+    })
 }
 
 #[tauri::command]
@@ -291,6 +422,48 @@ fn auto_setup_cemu() -> Result<String, String> {
     ))
 }
 
+#[tauri::command]
+fn get_diagnostics() -> DiagnosticsPayload {
+    let python_bin = if cfg!(target_os = "windows") {
+        "python"
+    } else {
+        "python3"
+    };
+
+    let python_version = Command::new(python_bin)
+        .arg("--version")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_else(|_| "Not found".to_string());
+
+    let pynput_ok = Command::new(python_bin)
+        .args(["-c", "import pynput"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+
+    let quartz_ok = Command::new(python_bin)
+        .args(["-c", "import Quartz, AppKit"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+
+    let udp_port_free = UdpSocket::bind("127.0.0.1:26760").is_ok();
+    let project_dir = find_project_dir()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|e| e);
+
+    DiagnosticsPayload {
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        python_version,
+        pynput_ok,
+        quartz_ok,
+        udp_port_free,
+        project_dir,
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let runtime = Arc::new(Mutex::new(BridgeRuntime::default()));
@@ -302,20 +475,30 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
+            export_config,
+            import_config,
+            set_binding_mode,
             start_bridge,
             stop_bridge,
             get_status,
             get_cemu_profiles_dir,
-            auto_setup_cemu
+            detect_cemu_install,
+            auto_setup_cemu,
+            get_diagnostics
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(move |_app_handle, event| {
             if let RunEvent::Exit = event {
+                if let Ok(dir) = find_project_dir() {
+                    let flag = dir.join(".binding_mode");
+                    if flag.exists() {
+                        let _ = fs::remove_file(flag);
+                    }
+                }
                 if let Ok(mut rt) = runtime_for_exit.lock() {
                     if let Some(mut child) = rt.child.take() {
-                        let _ = child.kill();
-                        let _ = child.wait();
+                        stop_child_gracefully(&mut child);
                     }
                 }
             }

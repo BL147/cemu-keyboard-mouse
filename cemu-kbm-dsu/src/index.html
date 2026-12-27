@@ -3,355 +3,420 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cemu KBM -> DSU</title>
+    <title>Cemu KBM — Controller Studio</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three.module.js"
+        }
+      }
+    </script>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div class="app">
-      <!-- Unified Top Toolbar -->
-      <header class="topbar">
+    <div class="shell">
+      <!-- Left Sidebar Navigation -->
+      <aside class="sidebar">
         <div class="brand">
-          <span class="brand-title">Cemu KBM <span class="muted">&rarr;</span> DSU</span>
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="6" width="20" height="12" rx="6" />
+              <path d="M6 12h4M8 10v4" />
+              <circle cx="15" cy="11" r="1" fill="currentColor" />
+              <circle cx="17" cy="13" r="1" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">CEMU KBM</div>
+            <div class="brand-sub">DSU Controller Studio</div>
+          </div>
         </div>
 
-        <nav class="seg-nav" role="tablist" aria-label="Sections">
-          <button class="seg-btn active" data-tab="keybindings" role="tab" aria-selected="true">Controller</button>
-          <button class="seg-btn" data-tab="mouse" role="tab" aria-selected="false">Mouse</button>
-          <button class="seg-btn" data-tab="cemu" role="tab" aria-selected="false">Setup &amp; Logs</button>
+        <nav class="nav" role="tablist" aria-label="Main Navigation">
+          <button class="nav-item active" data-tab="studio" role="tab" aria-selected="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+            <span>Controller Studio</span>
+          </button>
+          <button class="nav-item" data-tab="mapping" role="tab" aria-selected="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M7 10h2M11 10h2M15 10h2M7 14h10" />
+            </svg>
+            <span>Input Mapping</span>
+          </button>
+          <button class="nav-item" data-tab="mouse" role="tab" aria-selected="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="7" y="3" width="10" height="18" rx="5" />
+              <path d="M12 7v4" />
+            </svg>
+            <span>Mouse Lab</span>
+          </button>
+          <button class="nav-item" data-tab="cemu" role="tab" aria-selected="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <path d="M9 15l2 2 4-4" />
+            </svg>
+            <span>Cemu Integration</span>
+          </button>
+          <button class="nav-item" data-tab="diagnostics" role="tab" aria-selected="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+            </svg>
+            <span>Diagnostics</span>
+          </button>
         </nav>
 
-        <div class="toolbar-right">
-          <div class="status-strip" aria-label="Bridge status">
-            <span id="badge-bridge" class="stat stat-off" title="Bridge process">
-              <span class="dot"></span><span class="stat-label">Off</span>
-            </span>
-            <span class="stat-sep"></span>
-            <span id="badge-cemu" class="stat stat-off" title="Cemu DSU connection">
-              <span class="dot"></span><span class="stat-label">Cemu</span>
-            </span>
-            <span class="stat-sep"></span>
-            <span id="badge-mouse" class="stat stat-off" title="Mouse lock state (F1)">
-              <span class="dot"></span><span class="stat-label">Unlocked</span>
-            </span>
+        <div class="sidebar-footer">
+          <div class="telemetry-mini">
+            <div class="telem-row">
+              <span>Left Stick</span>
+              <span id="telem-ls" class="mono">0.00, 0.00</span>
+            </div>
+            <div class="telem-row">
+              <span>Right Stick</span>
+              <span id="telem-rs" class="mono">0.00, 0.00</span>
+            </div>
+            <div class="telem-bars">
+              <div class="bar-track"><div id="bar-lx" class="bar-fill"></div></div>
+              <div class="bar-track"><div id="bar-rx" class="bar-fill accent"></div></div>
+            </div>
           </div>
-          <button id="btn-toggle-bridge" class="btn btn-primary">Start Bridge</button>
+
+          <div class="shortcut-hint">
+            <span>Lock Toggle</span>
+            <kbd id="sidebar-lock-key">F1</kbd>
+          </div>
+          <div class="shortcut-hint">
+            <span>Emergency Unlock</span>
+            <kbd id="sidebar-emerg-key">F12</kbd>
+          </div>
         </div>
-      </header>
+      </aside>
 
-      <main class="content">
-        <!-- Tab 1: Controller -->
-        <section id="tab-keybindings" class="panel active">
-          <div class="subbar">
-            <div class="seg-nav seg-sm" role="tablist" aria-label="Controller view">
-              <button class="seg-btn active" data-view="visual">Visual</button>
-              <button class="seg-btn" data-view="list">List</button>
-            </div>
-
-            <div class="subbar-right">
-              <span id="conflict-pill" class="conflict-pill hidden">Duplicate keys</span>
-              <button id="btn-reset-defaults" class="btn btn-ghost btn-sm">Reset Defaults</button>
-            </div>
+      <!-- Main Workspace -->
+      <div class="workspace">
+        <!-- Global Status Header -->
+        <header class="topbar">
+          <div class="status-cluster">
+            <span id="pill-bridge" class="pill pill-idle"><span class="dot"></span>Bridge Offline</span>
+            <span id="pill-cemu" class="pill pill-idle"><span class="dot"></span>Cemu Waiting</span>
+            <span id="pill-lock" class="pill pill-idle"><span class="dot"></span>Mouse Unlocked</span>
+            <span id="pill-mode" class="pill pill-subtle">Preset: Balanced</span>
           </div>
 
-          <!-- Visual Controller Map -->
-          <div id="view-visual" class="visual-wrap">
-            <div class="controller-stage">
-              <svg viewBox="0 0 820 400" class="controller-svg" role="img" aria-label="Interactive Wii U Pro Controller">
-                <defs>
-                  <linearGradient id="shellGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#23252a" />
-                    <stop offset="100%" stop-color="#17181c" />
-                  </linearGradient>
-                  <linearGradient id="insetGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#191b1f" />
-                    <stop offset="100%" stop-color="#131418" />
-                  </linearGradient>
-                </defs>
-
-                <!-- Back Triggers: ZL / ZR -->
-                <g class="ctrl-hotspot" data-group="buttons" data-key="zl">
-                  <rect x="148" y="24" width="100" height="26" rx="8" class="ctrl-trigger" />
-                  <text x="198" y="41" class="ctrl-label">ZL</text>
-                  <text x="198" y="15" class="ctrl-bind-tag" data-bind-tag="buttons.zl">mouse_right</text>
-                </g>
-
-                <g class="ctrl-hotspot" data-group="buttons" data-key="zr">
-                  <rect x="572" y="24" width="100" height="26" rx="8" class="ctrl-trigger" />
-                  <text x="622" y="41" class="ctrl-label">ZR</text>
-                  <text x="622" y="15" class="ctrl-bind-tag" data-bind-tag="buttons.zr">r</text>
-                </g>
-
-                <!-- Bumpers: L / R -->
-                <g class="ctrl-hotspot" data-group="buttons" data-key="l">
-                  <path d="M134 74 Q200 48 270 64 L270 84 L134 84 Z" class="ctrl-bumper" />
-                  <text x="200" y="73" class="ctrl-label">L</text>
-                  <text x="116" y="72" class="ctrl-bind-tag" text-anchor="end" data-bind-tag="buttons.l">q</text>
-                </g>
-
-                <g class="ctrl-hotspot" data-group="buttons" data-key="r">
-                  <path d="M550 64 Q620 48 686 74 L686 84 L550 84 Z" class="ctrl-bumper" />
-                  <text x="620" y="73" class="ctrl-label">R</text>
-                  <text x="704" y="72" class="ctrl-bind-tag" text-anchor="start" data-bind-tag="buttons.r">g</text>
-                </g>
-
-                <!-- Controller Shell -->
-                <path
-                  d="M195 76
-                     C145 76 112 104 98 156
-                     L68 272
-                     C56 320 86 360 128 360
-                     C158 360 176 336 198 298
-                     L226 266
-                     C242 252 268 248 300 248
-                     L520 248
-                     C552 248 578 252 594 266
-                     L622 298
-                     C644 336 662 360 692 360
-                     C734 360 764 320 752 272
-                     L722 156
-                     C708 104 675 76 625 76
-                     Z"
-                  fill="url(#shellGrad)"
-                  stroke="#2f3239"
-                  stroke-width="2"
-                />
-                <rect x="282" y="102" width="256" height="120" rx="16" fill="url(#insetGrad)" stroke="#262930" stroke-width="1.2" />
-
-                <!-- Left Analog Stick (WASD + L3) -->
-                <g class="stick-well">
-                  <circle cx="204" cy="152" r="44" fill="#101114" stroke="#2a2d34" stroke-width="1.5" />
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="l3">
-                    <circle cx="204" cy="152" r="28" class="ctrl-stick" />
-                    <text x="204" y="156" class="ctrl-label">L3</text>
-                  </g>
-                  <g class="ctrl-hotspot" data-group="left_stick" data-key="up">
-                    <rect x="184" y="88" width="40" height="18" rx="5" class="ctrl-mini-pill" />
-                    <text x="204" y="100" class="ctrl-bind-tag-sm" data-bind-tag="left_stick.up">w</text>
-                  </g>
-                  <g class="ctrl-hotspot" data-group="left_stick" data-key="down">
-                    <rect x="184" y="198" width="40" height="18" rx="5" class="ctrl-mini-pill" />
-                    <text x="204" y="210" class="ctrl-bind-tag-sm" data-bind-tag="left_stick.down">s</text>
-                  </g>
-                  <g class="ctrl-hotspot" data-group="left_stick" data-key="left">
-                    <rect x="116" y="143" width="38" height="18" rx="5" class="ctrl-mini-pill" />
-                    <text x="135" y="155" class="ctrl-bind-tag-sm" data-bind-tag="left_stick.left">a</text>
-                  </g>
-                  <g class="ctrl-hotspot" data-group="left_stick" data-key="right">
-                    <rect x="254" y="143" width="38" height="18" rx="5" class="ctrl-mini-pill" />
-                    <text x="273" y="155" class="ctrl-bind-tag-sm" data-bind-tag="left_stick.right">d</text>
-                  </g>
-                </g>
-
-                <!-- D-Pad -->
-                <g class="dpad-cluster">
-                  <circle cx="328" cy="212" r="36" fill="#101114" stroke="#262930" stroke-width="1.2" />
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="dpad_up">
-                    <rect x="316" y="178" width="24" height="24" rx="4" class="ctrl-dpad" />
-                    <text x="328" y="194" class="ctrl-dpad-txt" data-bind-tag="buttons.dpad_up">1</text>
-                  </g>
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="dpad_down">
-                    <rect x="316" y="222" width="24" height="24" rx="4" class="ctrl-dpad" />
-                    <text x="328" y="238" class="ctrl-dpad-txt" data-bind-tag="buttons.dpad_down">2</text>
-                  </g>
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="dpad_left">
-                    <rect x="294" y="200" width="24" height="24" rx="4" class="ctrl-dpad" />
-                    <text x="306" y="216" class="ctrl-dpad-txt" data-bind-tag="buttons.dpad_left">3</text>
-                  </g>
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="dpad_right">
-                    <rect x="338" y="200" width="24" height="24" rx="4" class="ctrl-dpad" />
-                    <text x="350" y="216" class="ctrl-dpad-txt" data-bind-tag="buttons.dpad_right">4</text>
-                  </g>
-                  <rect x="318" y="202" width="20" height="20" fill="#1d1f25" pointer-events="none" />
-                </g>
-
-                <!-- Center Buttons: Minus (-), Mouse Lock (F1), Plus (+) -->
-                <g class="ctrl-hotspot" data-group="buttons" data-key="minus">
-                  <circle cx="352" cy="142" r="14" class="ctrl-small-btn" />
-                  <text x="352" y="147" class="ctrl-label">-</text>
-                  <text x="352" y="170" class="ctrl-bind-tag" data-bind-tag="buttons.minus">tab</text>
-                </g>
-
-                <g class="ctrl-hotspot" data-group="mouse" data-key="toggle_lock_key">
-                  <rect x="382" y="126" width="56" height="32" rx="16" class="ctrl-home-btn" />
-                  <text x="410" y="146" class="ctrl-label-sm">LOCK</text>
-                  <text x="410" y="172" class="ctrl-bind-tag" data-bind-tag="mouse.toggle_lock_key">f1</text>
-                </g>
-
-                <g class="ctrl-hotspot" data-group="buttons" data-key="plus">
-                  <circle cx="468" cy="142" r="14" class="ctrl-small-btn" />
-                  <text x="468" y="147" class="ctrl-label">+</text>
-                  <text x="468" y="170" class="ctrl-bind-tag" data-bind-tag="buttons.plus">enter</text>
-                </g>
-
-                <!-- Right Analog Stick (Mouse Camera + R3) -->
-                <g class="stick-well">
-                  <circle cx="616" cy="152" r="44" fill="#101114" stroke="#2a2d34" stroke-width="1.5" />
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="r3">
-                    <circle cx="616" cy="152" r="28" class="ctrl-stick" />
-                    <text x="616" y="156" class="ctrl-label">R3</text>
-                  </g>
-                  <text x="616" y="96" class="ctrl-mouse-tag">MOUSE CAMERA</text>
-                  <text x="616" y="212" class="ctrl-bind-tag" data-bind-tag="buttons.r3">v</text>
-                </g>
-
-                <!-- Face Buttons: X / Y / A / B -->
-                <g class="face-cluster">
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="x">
-                    <circle cx="492" cy="182" r="17" class="ctrl-face face-x" />
-                    <text x="492" y="187" class="ctrl-label">X</text>
-                    <text x="492" y="158" class="ctrl-bind-tag" data-bind-tag="buttons.x">space</text>
-                  </g>
-
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="y">
-                    <circle cx="454" cy="214" r="17" class="ctrl-face face-y" />
-                    <text x="454" y="219" class="ctrl-label">Y</text>
-                    <text x="430" y="218" class="ctrl-bind-tag" text-anchor="end" data-bind-tag="buttons.y">mouse_left</text>
-                  </g>
-
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="a">
-                    <circle cx="530" cy="214" r="17" class="ctrl-face face-a" />
-                    <text x="530" y="219" class="ctrl-label">A</text>
-                    <text x="554" y="218" class="ctrl-bind-tag" text-anchor="start" data-bind-tag="buttons.a">e</text>
-                  </g>
-
-                  <g class="ctrl-hotspot" data-group="buttons" data-key="b">
-                    <circle cx="492" cy="246" r="17" class="ctrl-face face-b" />
-                    <text x="492" y="251" class="ctrl-label">B</text>
-                    <text x="492" y="277" class="ctrl-bind-tag" data-bind-tag="buttons.b">shift</text>
-                  </g>
-                </g>
-              </svg>
-            </div>
-
-            <!-- Single-line Inspector Strip -->
-            <div id="inspector-bar" class="inspector-bar">
-              <span class="inspector-muted">Click any control on the diagram to rebind &middot; <kbd>Esc</kbd> cancels</span>
-            </div>
+          <div class="header-controls">
+            <button id="btn-toggle-bridge" class="btn btn-accent">Start Bridge</button>
           </div>
+        </header>
 
-          <!-- Compact List View (Hidden unless toggled) -->
-          <div id="view-list" class="list-wrap hidden">
-            <div class="list-columns">
-              <div class="card">
-                <div class="card-title">Movement &amp; Lock</div>
-                <div id="movement-grid" class="bind-list"></div>
-              </div>
-              <div class="card">
-                <div class="card-title">Gamepad Buttons</div>
-                <div id="buttons-grid" class="bind-list"></div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Tab 2: Mouse -->
-        <section id="tab-mouse" class="panel">
-          <div class="subbar">
-            <div class="preset-group">
-              <span class="subbar-label">Preset</span>
-              <button class="btn btn-ghost btn-sm" data-preset="precision">Precision Bow</button>
-              <button class="btn btn-ghost btn-sm" data-preset="balanced">Balanced</button>
-              <button class="btn btn-ghost btn-sm" data-preset="snappy">Fast / Snappy</button>
-            </div>
-            <span id="mouse-save-state" class="save-state">Auto-saves on change</span>
-          </div>
-
-          <div class="mouse-layout">
-            <div class="card sliders-card">
-              <div class="slider-row">
-                <div class="slider-label">
-                  <label for="sensitivity">Sensitivity</label>
-                  <span id="val-sensitivity" class="mono value-pill">2.40</span>
+        <!-- Page Views -->
+        <main class="views">
+          <!-- A. HOME / CONTROLLER STUDIO -->
+          <section id="view-studio" class="view active">
+            <div class="studio-grid">
+              <div class="stage-container">
+                <div class="stage-overlay-top">
+                  <div>
+                    <h2>Wii U Pro Controller</h2>
+                    <p class="muted">Drag to orbit &bull; Scroll to zoom &bull; Click any control to configure</p>
+                  </div>
+                  <div class="stage-actions">
+                    <button id="btn-reset-camera" class="btn btn-ghost btn-sm">Reset View</button>
+                  </div>
                 </div>
-                <input id="sensitivity" type="range" min="0.5" max="6.0" step="0.1" />
-              </div>
 
-              <div class="slider-row">
-                <div class="slider-label">
-                  <label for="deadzone_boost">Deadzone Boost</label>
-                  <span id="val-deadzone_boost" class="mono value-pill">0.20</span>
+                <!-- 3D Three.js Mount -->
+                <div id="controller-3d-mount" class="controller-3d-mount"></div>
+
+                <!-- WebGL Fallback Mount (hidden unless WebGL fails) -->
+                <div id="controller-fallback" class="controller-fallback hidden">
+                  <p class="muted">WebGL unavailable — using 2D fallback selector. Use Input Mapping for full configuration.</p>
                 </div>
-                <input id="deadzone_boost" type="range" min="0.0" max="0.45" step="0.01" />
-                <p class="field-help">Minimum stick deflection to overcome BotW's camera deadzone.</p>
-              </div>
 
-              <div class="slider-row">
-                <div class="slider-label">
-                  <label for="smoothing">Smoothing</label>
-                  <span id="val-smoothing" class="mono value-pill">0.30</span>
+                <div class="stage-overlay-bottom">
+                  <div id="hover-readout" class="hover-readout">Hover a button on the 3D controller</div>
+                  <div id="active-inputs-strip" class="active-inputs-strip">No active inputs</div>
                 </div>
-                <input id="smoothing" type="range" min="0.0" max="0.85" step="0.05" />
               </div>
 
-              <div class="slider-row">
-                <div class="slider-label">
-                  <label for="decay">Stop Decay</label>
-                  <span id="val-decay" class="mono value-pill">0.50</span>
+              <!-- Contextual Inspector Panel -->
+              <aside class="inspector">
+                <div class="inspector-head">
+                  <span class="eyebrow">Selected Component</span>
+                  <h3 id="insp-title">Click a button</h3>
+                  <p id="insp-desc" class="muted">Select any trigger, bumper, stick, D-pad, or face button on the 3D model.</p>
                 </div>
-                <input id="decay" type="range" min="0.1" max="0.9" step="0.05" />
-              </div>
 
-              <div class="slider-row">
-                <div class="slider-label">
-                  <label for="tick_rate_hz">Polling Rate</label>
-                  <span id="val-tick_rate_hz" class="mono value-pill">120 Hz</span>
+                <div id="insp-body" class="inspector-body hidden">
+                  <div class="insp-binding-box">
+                    <span class="eyebrow">Current Binding</span>
+                    <div id="insp-current-key" class="insp-key mono">-</div>
+                  </div>
+
+                  <button id="btn-insp-capture" class="btn btn-accent btn-full">Rebind Control</button>
+                  <div id="insp-conflict" class="conflict-alert hidden">
+                    This key is also bound to another control.
+                  </div>
                 </div>
-                <input id="tick_rate_hz" type="range" min="60" max="240" step="30" />
-              </div>
 
-              <div class="toggle-row">
-                <label class="checkbox-label">
-                  <input id="invert_y" type="checkbox" />
-                  <span>Invert Y Axis</span>
-                </label>
-                <label class="checkbox-label">
-                  <input id="start_locked" type="checkbox" />
-                  <span>Start Locked</span>
-                </label>
+                <div class="inspector-quick">
+                  <span class="eyebrow">Quick Access</span>
+                  <div class="quick-list" id="studio-quick-list"></div>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- B. INPUT MAPPING -->
+          <section id="view-mapping" class="view">
+            <div class="view-head">
+              <div>
+                <h2>Input Mapping</h2>
+                <p class="muted">Full controller binding editor. Hovering syncs with the 3D model; duplicate keys are flagged automatically.</p>
+              </div>
+              <div class="view-actions">
+                <span id="conflict-badge" class="pill pill-warn hidden">Duplicate Keys Detected</span>
+                <button id="btn-import-cfg" class="btn btn-ghost btn-sm">Import JSON</button>
+                <button id="btn-export-cfg" class="btn btn-ghost btn-sm">Export JSON</button>
+                <button id="btn-reset-defaults" class="btn btn-danger-ghost btn-sm">Reset Defaults</button>
               </div>
             </div>
 
-            <div class="card curve-card">
-              <div class="card-title">Response Curve</div>
-              <canvas id="curve-canvas" class="curve-canvas"></canvas>
-              <p class="field-help">Maps physical mouse speed (X) to virtual right-stick deflection (Y).</p>
-            </div>
-          </div>
-        </section>
-
-        <!-- Tab 3: Setup & Logs -->
-        <section id="tab-cemu" class="panel">
-          <div class="card setup-card">
-            <div class="setup-row">
-              <div class="setup-info">
-                <div class="card-title">Cemu Profile Directory</div>
-                <p id="cemu-path-text" class="mono path-text">Detecting...</p>
-                <p id="cemu-setup-msg" class="setup-msg hidden"></p>
+            <div class="mapping-sections">
+              <div class="surface-block">
+                <h3>System &amp; Left Stick (WASD)</h3>
+                <div id="mapping-movement" class="bind-grid"></div>
               </div>
-              <button id="btn-auto-cemu" class="btn btn-primary">Auto-Configure Cemu</button>
-            </div>
-            <p class="field-help">Close Cemu before configuring, then select <strong>BotW_KBM</strong> in Options &rarr; Input settings.</p>
-          </div>
-
-          <div class="card log-card">
-            <div class="log-header">
-              <span class="card-title">Bridge Logs</span>
-              <div class="log-actions">
-                <button id="btn-clear-logs" class="btn btn-ghost btn-sm">Clear</button>
-                <button id="btn-copy-logs" class="btn btn-ghost btn-sm">Copy</button>
+              <div class="surface-block">
+                <h3>Buttons, Triggers &amp; D-Pad</h3>
+                <div id="mapping-buttons" class="bind-grid"></div>
               </div>
             </div>
-            <pre id="log-box" class="log-box">Waiting to start...</pre>
-          </div>
-        </section>
-      </main>
+          </section>
 
-      <footer class="footer">
-        <span id="toast" class="toast">Ready</span>
-        <span class="mono muted">127.0.0.1:26760</span>
-      </footer>
+          <!-- C. MOUSE LAB -->
+          <section id="view-mouse" class="view">
+            <div class="view-head">
+              <div>
+                <h2>Mouse &amp; Camera Lab</h2>
+                <p class="muted">Every slider updates the live Python mouse-to-right-stick pipeline immediately.</p>
+              </div>
+              <div class="view-actions">
+                <div class="segmented" id="preset-buttons">
+                  <button class="seg-btn" data-preset="precision">Precision</button>
+                  <button class="seg-btn" data-preset="balanced">Balanced</button>
+                  <button class="seg-btn" data-preset="snappy">Fast</button>
+                  <button class="seg-btn" data-preset="custom">Custom</button>
+                </div>
+                <button id="btn-reset-mouse" class="btn btn-ghost btn-sm">Reset Mouse</button>
+              </div>
+            </div>
+
+            <div class="mouse-lab-grid">
+              <div class="surface-block sliders-stack">
+                <div class="slider-item">
+                  <div class="slider-top">
+                    <label for="m-sensitivity">Master Sensitivity</label>
+                    <span id="val-m-sensitivity" class="mono accent-val">3.20</span>
+                  </div>
+                  <input id="m-sensitivity" type="range" min="0.5" max="10.0" step="0.1" />
+                  <p class="slider-note">Overall speed multiplier for camera turning.</p>
+                </div>
+
+                <div class="two-col">
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-h_sens">Horizontal (X) Scale</label>
+                      <span id="val-m-h_sens" class="mono accent-val">1.00</span>
+                    </div>
+                    <input id="m-h_sens" type="range" min="0.3" max="2.5" step="0.05" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-v_sens">Vertical (Y) Scale</label>
+                      <span id="val-m-v_sens" class="mono accent-val">0.90</span>
+                    </div>
+                    <input id="m-v_sens" type="range" min="0.3" max="2.5" step="0.05" />
+                  </div>
+                </div>
+
+                <div class="two-col">
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-xy_mult">X/Y Multiplier</label>
+                      <span id="val-m-xy_mult" class="mono accent-val">1.00</span>
+                    </div>
+                    <input id="m-xy_mult" type="range" min="0.5" max="2.5" step="0.05" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-accel">Acceleration Curve</label>
+                      <span id="val-m-accel" class="mono accent-val">1.00</span>
+                    </div>
+                    <input id="m-accel" type="range" min="0.5" max="2.0" step="0.05" />
+                  </div>
+                </div>
+
+                <div class="two-col">
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-deadzone">Deadzone Boost</label>
+                      <span id="val-m-deadzone" class="mono accent-val">0.22</span>
+                    </div>
+                    <input id="m-deadzone" type="range" min="0.0" max="0.45" step="0.01" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-max_out">Max Stick Output</label>
+                      <span id="val-m-max_out" class="mono accent-val">1.00</span>
+                    </div>
+                    <input id="m-max_out" type="range" min="0.3" max="1.0" step="0.02" />
+                  </div>
+                </div>
+
+                <div class="two-col">
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-smoothing">Smoothing</label>
+                      <span id="val-m-smoothing" class="mono accent-val">0.22</span>
+                    </div>
+                    <input id="m-smoothing" type="range" min="0.0" max="0.85" step="0.02" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="slider-top">
+                      <label for="m-decay">Stop Decay</label>
+                      <span id="val-m-decay" class="mono accent-val">0.48</span>
+                    </div>
+                    <input id="m-decay" type="range" min="0.1" max="0.9" step="0.02" />
+                  </div>
+                </div>
+
+                <div class="slider-item">
+                  <div class="slider-top">
+                    <label for="m-tick_hz">DSU Polling Rate (Hz)</label>
+                    <span id="val-m-tick_hz" class="mono accent-val">120</span>
+                  </div>
+                  <input id="m-tick_hz" type="range" min="60" max="240" step="30" />
+                </div>
+
+                <div class="checks-row">
+                  <label class="toggle-check"><input id="m-invert_x" type="checkbox" /><span>Invert X</span></label>
+                  <label class="toggle-check"><input id="m-invert_y" type="checkbox" /><span>Invert Y</span></label>
+                  <label class="toggle-check"><input id="m-focus_unlock" type="checkbox" /><span>Auto-Unlock on App Focus</span></label>
+                </div>
+              </div>
+
+              <!-- Live Curve Visualization -->
+              <div class="surface-block curve-panel">
+                <div class="curve-head">
+                  <h3>Response Curve</h3>
+                  <span class="muted">Live input → stick mapping</span>
+                </div>
+                <canvas id="curve-canvas" width="380" height="270" class="curve-canvas"></canvas>
+                <div class="curve-legend">
+                  <span class="leg-item"><i class="swatch raw"></i>Raw Linear</span>
+                  <span class="leg-item"><i class="swatch proc"></i>Processed Output</span>
+                  <span class="leg-item"><i class="swatch dz"></i>Deadzone Floor</span>
+                </div>
+                <div id="curve-summary" class="curve-summary muted">
+                  Curve updates in real time and hot-reloads into the Python DSU server.
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- D. CEMU INTEGRATION -->
+          <section id="view-cemu" class="view">
+            <div class="view-head">
+              <div>
+                <h2>Cemu Integration</h2>
+                <p class="muted">Detect your Cemu installation and manage the DSUController XML profile.</p>
+              </div>
+              <div class="view-actions">
+                <button id="btn-refresh-cemu" class="btn btn-ghost btn-sm">Rescan</button>
+                <button id="btn-auto-cemu" class="btn btn-accent">Auto-Configure Cemu</button>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="surface-block">
+                <h3>Installation &amp; Profile Status</h3>
+                <div class="kv-list" id="cemu-status-list">
+                  <div class="kv-row"><span>Cemu App</span><span id="cemu-app-status" class="mono">Scanning...</span></div>
+                  <div class="kv-row"><span>Profiles Folder</span><span id="cemu-dir-status" class="mono">-</span></div>
+                  <div class="kv-row"><span>BotW_KBM.xml</span><span id="cemu-botw-status" class="mono">-</span></div>
+                  <div class="kv-row"><span>controller0.xml</span><span id="cemu-slot0-status" class="mono">-</span></div>
+                </div>
+                <p id="cemu-action-msg" class="action-msg"></p>
+              </div>
+
+              <div class="surface-block">
+                <h3>Setup Steps</h3>
+                <ol class="steps">
+                  <li>Close Cemu if it is currently running.</li>
+                  <li>Click <strong>Auto-Configure Cemu</strong> to write <code>BotW_KBM.xml</code> and <code>controller0.xml</code>.</li>
+                  <li>Click <strong>Start Bridge</strong> in the top bar.</li>
+                  <li>Launch Cemu &rarr; <strong>Options &rarr; Input settings</strong> and verify <strong>DSUController (127.0.0.1:26760)</strong> is active.</li>
+                  <li>In BotW, set <strong>Camera Sensitivity</strong> to <strong>Very Fast</strong> for optimal turning speed.</li>
+                </ol>
+              </div>
+            </div>
+          </section>
+
+          <!-- E. SYSTEM / DIAGNOSTICS -->
+          <section id="view-diagnostics" class="view">
+            <div class="view-head">
+              <div>
+                <h2>System &amp; Diagnostics</h2>
+                <p class="muted">Verify Python, macOS permissions, UDP port availability, and live bridge logs.</p>
+              </div>
+              <div class="view-actions">
+                <button id="btn-run-diag" class="btn btn-ghost btn-sm">Run Health Check</button>
+                <button id="btn-copy-logs" class="btn btn-ghost btn-sm">Copy Logs</button>
+              </div>
+            </div>
+
+            <div class="diag-cards" id="diag-grid">
+              <div class="diag-card"><span class="eyebrow">Platform</span><strong id="d-os" class="mono">-</strong></div>
+              <div class="diag-card"><span class="eyebrow">Python</span><strong id="d-py" class="mono">-</strong></div>
+              <div class="diag-card"><span class="eyebrow">pynput</span><strong id="d-pynput" class="mono">-</strong></div>
+              <div class="diag-card"><span class="eyebrow">macOS Quartz</span><strong id="d-quartz" class="mono">-</strong></div>
+              <div class="diag-card"><span class="eyebrow">UDP 26760</span><strong id="d-udp" class="mono">-</strong></div>
+              <div class="diag-card"><span class="eyebrow">Bridge PID</span><strong id="d-pid" class="mono">-</strong></div>
+            </div>
+
+            <div class="surface-block">
+              <h3>Live Bridge Logs</h3>
+              <pre id="log-box" class="log-box">Bridge not started yet.</pre>
+            </div>
+          </section>
+        </main>
+
+        <!-- Toast & Footer -->
+        <footer class="footer">
+          <span id="toast" class="toast">Ready</span>
+          <span class="muted mono">DSU v1001 &bull; 127.0.0.1:26760</span>
+        </footer>
+      </div>
     </div>
 
-    <script src="main.js"></script>
+    <!-- Import JSON Modal -->
+    <div id="import-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+      <div class="modal-card">
+        <h3 id="import-modal-title">Import Configuration JSON</h3>
+        <textarea id="import-textarea" class="import-textarea" placeholder="Paste config.json contents here..."></textarea>
+        <div class="modal-actions">
+          <button id="btn-import-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+          <button id="btn-import-apply" class="btn btn-accent btn-sm">Apply &amp; Save</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="main.js"></script>
   </body>
 </html>
